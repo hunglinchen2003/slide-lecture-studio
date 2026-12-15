@@ -13,7 +13,7 @@ class ScriptBody(BaseModel):
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_model: str = ""
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.8-flash"
     style: Literal["science", "popular", "kids", "interactive", "custom"]
     custom_prompt: str = Field(default="", max_length=4000)
     language: Literal["zh-Hant", "zh-Hans", "en", "auto"] = "zh-Hant"
@@ -128,7 +128,7 @@ class OllamaPing(BaseModel):
 
 class GeminiPing(BaseModel):
     api_key: str = ""
-    model: str = "gemini-2.5-flash"
+    model: str = "gemini-3.8-flash"
 
     @field_validator("api_key", "model")
     @classmethod

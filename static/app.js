@@ -117,7 +117,7 @@ function llmPayload(extra) {
       ollama_url: $("#ollamaUrl").value.trim(),
       ollama_model: $("#ollamaModel").value.trim(),
       gemini_api_key: $("#geminiKey").value.trim(),
-      gemini_model: $("#geminiModel").value.trim() || "gemini-2.5-flash",
+      gemini_model: $("#geminiModel").value.trim() || "gemini-3.8-flash",
       style: $("#style").value,
       custom_prompt: $("#prompt").value.trim(),
       language: $("#language").value,

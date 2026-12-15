@@ -236,7 +236,7 @@ async def ollama_models(url: str) -> list[dict]:
 
 
 async def gemini_ping(model: str, api_key: str) -> None:
-    await gemini_generate(model or "gemini-2.5-flash", api_key, "Reply with OK", None, 0)
+    await gemini_generate(model or "gemini-3.8-flash", api_key, "Reply with OK", None, 0)
 
 
 async def ollama_chat(url: str, model: str, prompt: str, jpeg: bytes | None, temperature: float) -> str:
@@ -278,7 +278,7 @@ async def ollama_chat(url: str, model: str, prompt: str, jpeg: bytes | None, tem
 async def gemini_generate(model: str, api_key: str, prompt: str, jpeg: bytes | None, temperature: float) -> str:
     if not api_key:
         raise AppError("請貼上 Gemini API 金鑰。")
-    model_name = model.strip() or "gemini-2.5-flash"
+    model_name = model.strip() or "gemini-3.8-flash"
     endpoint = (
         "https://generativelanguage.googleapis.com/v1beta/models/"
         f"{quote(model_name, safe='')}:generateContent"

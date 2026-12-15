@@ -30,7 +30,7 @@
 
 ## 看懂投影片
 
-- **Gemini**：貼上你自己的 API 金鑰。圖片和提示從瀏覽器直接送到 Google。金鑰存在這個瀏覽器的 localStorage。
+- **Gemini**：貼上你自己的 API 金鑰。預設模型是 Gemini 3.8 Flash（`gemini-3.8-flash`）。圖片和提示從瀏覽器直接送到 Google。金鑰存在這個瀏覽器的 localStorage。
 - **Ollama**：需要視覺模型才看得懂圖，例如 `qwen2.5vl`、`llava`、`llama3.2-vision`、`gemma3`。從這個網站連接本機時，請在啟動 Ollama 前設定：
 
 ```text

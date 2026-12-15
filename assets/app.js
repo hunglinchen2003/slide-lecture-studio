@@ -364,7 +364,7 @@ async function ollamaChat(model, prompt, jpeg, temperature) {
 async function geminiGenerate(prompt, jpeg, temperature) {
   const apiKey = $("#geminiKey").value.trim();
   if (!apiKey) throw new Error("請貼上 Gemini API 金鑰。");
-  const model = $("#geminiModel").value.trim() || "gemini-2.5-flash";
+  const model = $("#geminiModel").value.trim() || "gemini-3.8-flash";
   const parts = [{ text: prompt }];
   if (jpeg) parts.push({ inlineData: { mimeType: "image/jpeg", data: jpeg } });
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
@@ -1180,6 +1180,7 @@ function restoreSettings() {
   if (!raw) return;
   try {
     const settings = JSON.parse(raw);
+    if (!settings.geminiModel || settings.geminiModel === "gemini-2.5-flash") settings.geminiModel = "gemini-3.8-flash";
     if (settings.provider) document.querySelector(`input[name=provider][value="${settings.provider}"]`).checked = true;
     if (settings.ttsEngine) document.querySelector(`input[name=ttsEngine][value="${settings.ttsEngine}"]`).checked = true;
     for (const [id, key] of [["ollamaUrl", "ollamaUrl"], ["ollamaModel", "ollamaModel"], ["geminiModel", "geminiModel"], ["style", "style"], ["language", "language"], ["defaultSeconds", "seconds"], ["prompt", "prompt"], ["builtinVoice", "builtinVoice"], ["rate", "rate"], ["modelUrl", "modelUrl"], ["ttsBase", "ttsBase"], ["ttsModel", "ttsModel"], ["ttsVoice", "ttsVoice"]]) {
