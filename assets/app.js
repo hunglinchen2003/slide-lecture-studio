@@ -39,6 +39,7 @@ const state = {
   videoFingerprint: "",
   subtitleWarning: "",
   edgeVoices: CURATED_VOICES.map((voice) => ({ ...voice })),
+  sample: "",
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -346,6 +347,22 @@ function setLamp(stateName, text) {
   const lamp = $("#connLamp");
   lamp.dataset.state = stateName;
   $("#connLampText").textContent = text;
+}
+
+function setImportLamp(stateName, text) {
+  const lamp = $("#importLamp");
+  lamp.dataset.state = stateName;
+  $("#importLampText").textContent = text;
+}
+
+function markSample(id) {
+  state.sample = id || "";
+  document.querySelectorAll(".sample-card").forEach((card) => {
+    const selected = card.dataset.sample === state.sample;
+    card.classList.toggle("is-selected", selected);
+    card.setAttribute("aria-pressed", selected ? "true" : "false");
+    card.querySelector(".sample-state").textContent = selected ? "已選取" : "未選取";
+  });
 }
 
 function fillOllamaModels(models) {
@@ -1099,7 +1116,14 @@ async function pdfSlides(file, display) {
   return slides;
 }
 
-const SAMPLE_TEXT = [
+const MITO_TEXT = [
+  "粒線體：細胞的發電廠",
+  "雙層膜：外膜包住胞器，內膜向內摺成嵴",
+  "功能：把養分轉換成細胞能使用的能量",
+  "自己的 DNA：可以自行複製，獨立於細胞核",
+].join("\n");
+
+const OMICS_TEXT = [
   "Clinical blood collection → Serum Separation",
   "IgG Glycomics: Protein G Purification, LC-ESI-QTOF (C18 / HILIC), G0F / G1F / G2F, Total of 14 Glycan Peaks Quantified (Targeted)",
   "Lipidomics: ESI, Quadrupole, Collision cell, MTBE, MS/MS, Total of 754 Lipid Species Profiled",
@@ -1111,12 +1135,53 @@ const SAMPLE_TEXT = [
   "Multi-Omics Data Integration & Clinical Translation",
 ].join("\n");
 
-async function useSample() {
-  const image = await loadImage("assets/sample-slide.jpg");
+function mitochondriaCanvas() {
+  const canvas = document.createElement("canvas");
+  canvas.width = WIDTH;
+  canvas.height = HEIGHT;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#f7f4ee";
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  ctx.fillStyle = "#e24a28";
+  ctx.fillRect(0, 0, WIDTH, 18);
+  ctx.fillStyle = "#1a1714";
+  ctx.font = "72px 'Microsoft JhengHei', 'PingFang TC', sans-serif";
+  ctx.fillText("粒線體：細胞的發電廠", 120, 250);
+  ctx.fillStyle = "#3a332c";
+  ctx.font = "42px 'Microsoft JhengHei', 'PingFang TC', sans-serif";
+  ["雙層膜：外膜包住胞器，內膜向內摺成嵴", "功能：把養分轉換成細胞能使用的能量", "自己的 DNA：可以自行複製，獨立於細胞核"]
+    .forEach((line, index) => ctx.fillText(line, 120, 420 + index * 110));
+  return canvas;
+}
+
+async function useSample(id) {
+  const label = id === "mitochondria" ? "範例一" : "範例二";
+  setImportLamp("busy", `正在準備${label}`);
   clearSlides();
-  addSlide(image, "範例投影片", SAMPLE_TEXT);
+  if (id === "mitochondria") {
+    addSlide(await canvasToImage(mitochondriaCanvas()), "範例一", MITO_TEXT);
+  } else {
+    addSlide(await loadImage("assets/sample-slide.jpg"), "範例二", OMICS_TEXT);
+  }
+  markSample(id);
   renderSlides(true);
-  setStatus("已放上範例投影片。接下來選風格，產生台詞。", "ok");
+  setImportLamp("ok", `已選${label}`);
+  setStatus(`已放上${label}。接下來選風格，產生台詞。`, "ok");
+}
+
+async function importFiles(files) {
+  setImportLamp("busy", "正在讀取檔案");
+  try {
+    clearSlides();
+    markSample("");
+    await ingestFiles(files);
+    renderSlides(true);
+    setImportLamp("ok", `已匯入 ${state.slides.length} 頁`);
+    setStatus(`已讀入 ${state.slides.length} 頁。`, "ok");
+  } catch (error) {
+    setImportLamp("bad", "匯入失敗");
+    throw error;
+  }
 }
 
 function clearSlides() {
@@ -1465,10 +1530,7 @@ function bind() {
     const files = [...$("#fileInput").files];
     $("#fileInput").value = "";
     if (!files.length) return;
-    clearSlides();
-    await ingestFiles(files);
-    renderSlides(true);
-    setStatus(`已讀入 ${state.slides.length} 頁。`, "ok");
+    await importFiles(files);
   }));
   const zone = $("#dropzone");
   zone.addEventListener("dragover", (event) => { event.preventDefault(); zone.classList.add("drag"); });
@@ -1478,14 +1540,11 @@ function bind() {
     zone.classList.remove("drag");
     const files = [...event.dataTransfer.files];
     if (!files.length) return;
-    run(async () => {
-      clearSlides();
-      await ingestFiles(files);
-      renderSlides(true);
-      setStatus(`已讀入 ${state.slides.length} 頁。`, "ok");
-    });
+    run(() => importFiles(files));
   });
-  $("#sampleBtn").addEventListener("click", () => run(useSample));
+  document.querySelectorAll(".sample-card").forEach((card) => {
+    card.addEventListener("click", () => run(() => useSample(card.dataset.sample)));
+  });
   $("#applySeconds").addEventListener("click", () => {
     const seconds = clampSeconds($("#defaultSeconds").value);
     state.slides.forEach((slide) => { slide.seconds = seconds; });
@@ -1500,6 +1559,8 @@ function bind() {
   $("#stopAll").addEventListener("click", () => { state.stop = true; });
   $("#deleteSession").addEventListener("click", () => {
     clearSlides();
+    markSample("");
+    setImportLamp("idle", "尚未匯入");
     renderSlides(true);
     setStatus("已清除這次製作。", "ok");
   });

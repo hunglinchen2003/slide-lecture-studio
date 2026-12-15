@@ -39,7 +39,7 @@
   </header>
 
   <div class="wrap">
-    <p id="statusLine" role="status">上傳 PDF 或圖片。沒有檔案的話，可以用範例投影片走一遍。這個網站不用在自己的電腦開伺服器。</p>
+    <p id="statusLine" role="status">上傳 PDF 或圖片，或選下面的範例。這個網站不用在自己的電腦開伺服器。</p>
 
     <nav class="steps" aria-label="步驟">
       <button type="button" id="step-upload" data-goto="sec-upload">1 上傳</button>
@@ -60,7 +60,24 @@
           選擇檔案
           <input id="fileInput" type="file" accept=".pdf,image/*" multiple hidden />
         </label>
-        <button type="button" id="sampleBtn" class="ghost">用範例投影片試試</button>
+      </div>
+      <p id="importLamp" class="lamp" data-state="idle" role="status">
+        <span class="lamp-dot" aria-hidden="true"></span>
+        <span id="importLampText">尚未匯入</span>
+      </p>
+      <div class="sample-row" role="group" aria-label="範例投影片">
+        <button type="button" class="sample-card lockable" data-sample="mitochondria" aria-pressed="false">
+          <span class="sample-kicker">範例一</span>
+          <strong>粒線體</strong>
+          <span class="sample-note">細胞的發電廠</span>
+          <span class="sample-state">未選取</span>
+        </button>
+        <button type="button" class="sample-card lockable" data-sample="omics" aria-pressed="false">
+          <span class="sample-kicker">範例二</span>
+          <strong>多體學流程</strong>
+          <span class="sample-note">醣鏈、脂質與代謝物</span>
+          <span class="sample-state">未選取</span>
+        </button>
       </div>
       <p class="hint">一次最多 80 頁，單檔 150 MB。檔案只留在這個分頁，不會上傳到這個網站。</p>
     </section>
