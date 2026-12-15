@@ -294,13 +294,94 @@ async function ollamaModels() {
   }
   if (!response.ok) throw new Error(`Ollama 回應錯誤（${response.status}）。`);
   const data = await response.json();
-  const models = (data.models || []).map((item) => ({
-    name: item.name || "",
-    vision: (item.capabilities || []).includes("vision"),
-    capabilitiesKnown: Boolean(item.capabilities?.length),
-  })).filter((item) => item.name);
+  const listed = (data.models || []).filter((item) => item.name);
+  const models = await Promise.all(listed.map(describeOllamaModel));
   models.sort((a, b) => Number(b.vision) - Number(a.vision) || a.name.localeCompare(b.name));
   return models;
+}
+
+async function describeOllamaModel(item) {
+  let capabilities = item.capabilities || [];
+  if (!capabilities.length) {
+    try {
+      const response = await fetch(`${ollamaBase()}/api/show`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: item.name }),
+      });
+      if (response.ok) capabilities = (await response.json()).capabilities || [];
+    } catch {
+      capabilities = [];
+    }
+  }
+  return {
+    name: item.name,
+    vision: capabilities.includes("vision"),
+    capabilitiesKnown: capabilities.length > 0,
+  };
+}
+
+function setLamp(stateName, text) {
+  const lamp = $("#connLamp");
+  lamp.dataset.state = stateName;
+  $("#connLampText").textContent = text;
+}
+
+function fillOllamaModels(models) {
+  state.models = models;
+  const select = $("#ollamaModel");
+  const previous = select.value;
+  select.replaceChildren();
+  if (!models.length) {
+    const empty = document.createElement("option");
+    empty.value = "";
+    empty.textContent = "沒有偵測到模型";
+    select.append(empty);
+    return;
+  }
+  for (const model of models) {
+    const option = document.createElement("option");
+    option.value = model.name;
+    const tag = model.vision ? "可看圖" : (model.capabilitiesKnown ? "純文字" : "未標能力");
+    option.textContent = `${model.name} · ${tag}`;
+    select.append(option);
+  }
+  const known = new Set(models.map((model) => model.name));
+  if (previous && known.has(previous)) select.value = previous;
+  else select.value = (models.find((model) => model.vision) || models[0]).name;
+}
+
+function ollamaResultText(models) {
+  const vision = models.filter((model) => model.vision).length;
+  if (!models.length) return "已連上，但沒有安裝模型";
+  return vision
+    ? `本機已連線 · ${models.length} 個模型，${vision} 個可看圖`
+    : `本機已連線 · ${models.length} 個模型，都無法看圖`;
+}
+
+async function detectLocalModels() {
+  setLamp("busy", "正在偵測本機模型");
+  const pill = $("#pillOllama");
+  try {
+    const models = await ollamaModels();
+    fillOllamaModels(models);
+    const summary = ollamaResultText(models);
+    const vision = models.filter((model) => model.vision).length;
+    pill.dataset.ok = models.length ? "1" : "0";
+    pill.textContent = models.length ? `Ollama · ${models.length} 個模型` : "Ollama 沒有模型";
+    $("#modelHint").textContent = models.length
+      ? `${summary}。請優先選標示可看圖的模型；純文字模型只依 PDF 文字層寫稿。`
+      : "Ollama 已連上，但還沒有模型。可執行 ollama pull qwen2.5vl 後再偵測。";
+    setLamp(models.length ? "ok" : "bad", summary);
+    setStatus(summary + "。", models.length ? "ok" : "error");
+  } catch (error) {
+    fillOllamaModels([]);
+    pill.dataset.ok = "0";
+    pill.textContent = "Ollama 未連線";
+    $("#modelHint").textContent = error.message;
+    setLamp("bad", "本機未連線");
+    setStatus(error.message, "error");
+  }
 }
 
 async function jpegBase64(image) {
@@ -1248,29 +1329,6 @@ function syncPanels() {
   $("#voiceCredit").hidden = $("#builtinVoice").value !== "tsukuyomi" || custom;
 }
 
-async function refreshOllamaPill() {
-  const pill = $("#pillOllama");
-  try {
-    state.models = await ollamaModels();
-    const list = $("#ollamaModels");
-    list.replaceChildren(...state.models.map((model) => {
-      const option = document.createElement("option");
-      option.value = model.name;
-      option.label = model.vision ? `${model.name}（可看圖）` : model.name;
-      return option;
-    }));
-    const vision = state.models.filter((model) => model.vision);
-    if (!$("#ollamaModel").value && state.models.length) {
-      $("#ollamaModel").value = (vision[0] || state.models.find((model) => /qwen/i.test(model.name)) || state.models[0]).name;
-    }
-    pill.dataset.ok = "1";
-    pill.textContent = vision.length ? `Ollama · ${vision.length} 個視覺模型` : "Ollama 已連線";
-  } catch {
-    pill.dataset.ok = "0";
-    pill.textContent = "Ollama 未連線";
-  }
-}
-
 async function refreshEncodePill() {
   const pill = $("#pillEncode");
   try {
@@ -1301,7 +1359,15 @@ async function run(task) {
 
 function bind() {
   document.querySelectorAll("input[name=provider], input[name=ttsEngine], #style, #builtinVoice").forEach((el) => {
-    el.addEventListener("change", () => { syncPanels(); saveSettings(); });
+    el.addEventListener("change", () => {
+      syncPanels();
+      saveSettings();
+      if (el.name === "provider" && provider() === "ollama") detectLocalModels();
+      if (el.name === "provider" && provider() === "gemini") setLamp("idle", "尚未測試");
+    });
+  });
+  $("#ollamaUrl").addEventListener("change", () => {
+    if (provider() === "ollama") detectLocalModels();
   });
   $("#toggleKey").addEventListener("click", () => {
     const input = $("#geminiKey");
@@ -1318,13 +1384,19 @@ function bind() {
   });
   $("#testProvider").addEventListener("click", () => run(async () => {
     if (provider() === "gemini") {
-      await geminiGenerate("Reply with the single word OK.", null);
+      setLamp("busy", "正在測試 Gemini");
+      try {
+        await geminiGenerate("Reply with the single word OK.", null);
+      } catch (error) {
+        setLamp("bad", "Gemini 失敗");
+        throw error;
+      }
+      setLamp("ok", "Gemini 可連線");
       setStatus("Gemini 連線成功。", "ok");
-    } else {
-      await refreshOllamaPill();
-      if (!$("#pillOllama").dataset.ok) throw new Error(ollamaHelp());
-      setStatus("Ollama 連線成功。", "ok");
+      return;
     }
+    await detectLocalModels();
+    if ($("#connLamp").dataset.state === "bad") throw new Error($("#statusLine").textContent);
   }));
   $("#fileInput").addEventListener("change", () => run(async () => {
     const files = [...$("#fileInput").files];
@@ -1392,4 +1464,4 @@ syncPanels();
 bind();
 renderSlides(true);
 refreshEncodePill();
-refreshOllamaPill();
+if (provider() === "ollama") detectLocalModels();

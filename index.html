@@ -97,15 +97,20 @@
         <label>Ollama 位址
           <input id="ollamaUrl" type="url" value="http://127.0.0.1:11434" spellcheck="false" />
         </label>
-        <label>模型
-          <input id="ollamaModel" list="ollamaModels" placeholder="例如 qwen2.5vl" spellcheck="false" />
-          <datalist id="ollamaModels"></datalist>
+        <label>可用模型
+          <select id="ollamaModel">
+            <option value="">選了本機後會偵測</option>
+          </select>
         </label>
-        <p id="modelHint" class="hint">需要視覺模型才看得懂圖片，例如 qwen2.5vl、llava、llama3.2-vision、gemma3。純文字模型只能依 PDF 文字層寫稿。從這個網站連本機時，Ollama 要允許這個網址。</p>
+        <p id="modelHint" class="hint">選「本機 Ollama」後會偵測這台電腦已安裝的模型，並標出哪些看得到圖。從這個網站連本機時，Ollama 要允許這個網址。</p>
       </div>
 
       <div class="row">
         <button type="button" id="testProvider" class="ghost lockable">測試連線</button>
+        <p id="connLamp" class="lamp" data-state="idle" role="status">
+          <span class="lamp-dot" aria-hidden="true"></span>
+          <span id="connLampText">尚未測試</span>
+        </p>
         <button type="button" id="clearKey" class="ghost">清除已存的金鑰</button>
       </div>
 
