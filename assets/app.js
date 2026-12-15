@@ -361,30 +361,74 @@ async function ollamaChat(model, prompt, jpeg, temperature) {
   return text;
 }
 
-async function geminiGenerate(prompt, jpeg, temperature) {
+function geminiNetworkHelp() {
+  return "連不到 Gemini。請確認這台電腦開得了 Google。若金鑰設了網站限制，請加入 https://hunglinchen2003.github.io/* 。在 AI Studio 新建、沒有網站限制的金鑰可以直接用。";
+}
+
+function geminiHttpError(status, data) {
+  const message = data.error?.message || "";
+  if (/api key not valid/i.test(message)) return "這把 Gemini 金鑰無效。請到 AI Studio 重新建立一把，再貼上來。";
+  if (status === 403 || /referer|blocked/i.test(message)) {
+    return `Gemini 拒絕了這把金鑰。${message} 若金鑰有網站限制，請加入 https://hunglinchen2003.github.io/* 。`;
+  }
+  if (status === 429) return "Gemini 目前額度用完或請求太頻繁，請稍後再試。";
+  if (status === 404) return `找不到模型 ${$("#geminiModel").value.trim() || "gemini-3.8-flash"}。請確認模型名稱是 gemini-3.8-flash。`;
+  return `Gemini 回應錯誤（${status}）：${message || "沒有說明"}`;
+}
+
+async function geminiGenerate(prompt, jpeg) {
   const apiKey = $("#geminiKey").value.trim();
   if (!apiKey) throw new Error("請貼上 Gemini API 金鑰。");
   const model = $("#geminiModel").value.trim() || "gemini-3.8-flash";
   const parts = [{ text: prompt }];
   if (jpeg) parts.push({ inlineData: { mimeType: "image/jpeg", data: jpeg } });
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts }],
-      generationConfig: { temperature, maxOutputTokens: jpeg ? 2048 : 256 },
-    }),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(`Gemini 回應錯誤（${response.status}）：${data.error?.message || response.statusText}`);
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const body = {
+    contents: [{ role: "user", parts }],
+    generationConfig: {
+      maxOutputTokens: jpeg ? 4096 : 1024,
+      thinkingConfig: { thinkingLevel: "LOW" },
+    },
+  };
+  let response = await postGemini(endpoint, apiKey, body);
+  let data = await response.json().catch(() => ({}));
+  if (response.status === 400 && /thinking/i.test(data.error?.message || "")) {
+    delete body.generationConfig.thinkingConfig;
+    response = await postGemini(endpoint, apiKey, body);
+    data = await response.json().catch(() => ({}));
   }
+  if (!response.ok) throw new Error(geminiHttpError(response.status, data));
+  if (data.promptFeedback?.blockReason) throw new Error("Gemini 因安全篩選沒有產生台詞。可以改寫提示，或改用 Ollama。");
   const candidate = data.candidates?.[0];
   if (!candidate) throw new Error("Gemini 沒有回傳內容。請檢查金鑰與模型名稱，或這一頁被安全篩選擋住。");
-  const text = (candidate.content?.parts || []).filter((part) => part.text && !part.thought).map((part) => part.text).join("\n").trim();
+  const text = visibleGeminiText(candidate);
   if (!text && candidate.finishReason === "SAFETY") throw new Error("Gemini 因安全篩選沒有產生台詞。可以改寫提示，或改用 Ollama。");
-  if (!text) throw new Error("Gemini 沒有寫出台詞。");
+  if (!text && candidate.finishReason === "MAX_TOKENS") {
+    body.generationConfig.maxOutputTokens = 8192;
+    response = await postGemini(endpoint, apiKey, body);
+    data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(geminiHttpError(response.status, data));
+    const retried = visibleGeminiText(data.candidates?.[0]);
+    if (retried) return retried;
+  }
+  if (!text) throw new Error("Gemini 沒有寫出台詞。請再試一次，或把模型維持在 gemini-3.8-flash。");
   return text;
+}
+
+function visibleGeminiText(candidate) {
+  return (candidate?.content?.parts || []).filter((part) => part.text && !part.thought).map((part) => part.text).join("\n").trim();
+}
+
+async function postGemini(endpoint, apiKey, body) {
+  try {
+    return await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error(geminiNetworkHelp());
+  }
 }
 
 function looksLikeNoVision(message) {
@@ -400,7 +444,7 @@ async function generateScript(slide, index, regenerate) {
   let raw;
   let source = "vision";
   if (provider() === "gemini") {
-    raw = await geminiGenerate(prompt, await jpegBase64(slide.image), temperature);
+    raw = await geminiGenerate(prompt, await jpegBase64(slide.image));
   } else if (textOnly) {
     raw = await ollamaChat($("#ollamaModel").value, prompt, null, temperature);
     source = "pdf-text";
@@ -1274,7 +1318,7 @@ function bind() {
   });
   $("#testProvider").addEventListener("click", () => run(async () => {
     if (provider() === "gemini") {
-      await geminiGenerate("Reply with OK", null, 0);
+      await geminiGenerate("Reply with the single word OK.", null);
       setStatus("Gemini 連線成功。", "ok");
     } else {
       await refreshOllamaPill();

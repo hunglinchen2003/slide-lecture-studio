@@ -281,15 +281,19 @@ async def gemini_generate(model: str, api_key: str, prompt: str, jpeg: bytes | N
     model_name = model.strip() or "gemini-3.8-flash"
     endpoint = (
         "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{quote(model_name, safe='')}:generateContent"
+        f"{quote(model_name, safe='-._')}:generateContent"
     )
     parts: list[dict] = [{"text": prompt}]
     if jpeg is not None:
         parts.append({"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(jpeg).decode("ascii")}})
     body = {
         "contents": [{"role": "user", "parts": parts}],
-        "generationConfig": {"temperature": temperature, "maxOutputTokens": 2048 if jpeg is not None else 256},
+        "generationConfig": {
+            "maxOutputTokens": 4096 if jpeg is not None else 1024,
+            "thinkingConfig": {"thinkingLevel": "LOW"},
+        },
     }
+    _ = temperature
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=10.0)) as client:
             response = await client.post(
