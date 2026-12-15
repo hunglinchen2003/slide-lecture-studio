@@ -1099,29 +1099,22 @@ async function pdfSlides(file, display) {
   return slides;
 }
 
+const SAMPLE_TEXT = [
+  "Clinical blood collection → Serum Separation",
+  "IgG Glycomics: Protein G Purification, LC-ESI-QTOF (C18 / HILIC), G0F / G1F / G2F, Total of 14 Glycan Peaks Quantified (Targeted)",
+  "Lipidomics: ESI, Quadrupole, Collision cell, MTBE, MS/MS, Total of 754 Lipid Species Profiled",
+  "TG 77, PC 67, LPC 57, PE-P 53, SM 44, Other. Reflects Membrane Fluidity (PC/PE) Classes and Mitochondrial Stress",
+  "Comprehensive Targeted Metabolomics: Methanol Extraction & Deproteinization, HILIC / RP LC-ESI-MS/MS",
+  "Total of 127 Polar Metabolites Profiled: Amino Acids 37, NTPs 10, Glycolysis TCA NTPs 2, PPP 1, Other 30",
+  "UDP-Sugar Precursors, TCA/UDP-Gal",
+  "IgG G0F/G1F/G2F → Biological Aging Clock (Predicted Age vs Chronological Age) and Clinical Phenotypes: Inflammation, Metabolic Disease, Frailty",
+  "Multi-Omics Data Integration & Clinical Translation",
+].join("\n");
+
 async function useSample() {
-  const canvas = document.createElement("canvas");
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#f7f4ee";
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  ctx.fillStyle = "#e24a28";
-  ctx.fillRect(0, 0, WIDTH, 18);
-  ctx.fillStyle = "#1a1714";
-  ctx.font = "72px 'Microsoft JhengHei', 'PingFang TC', sans-serif";
-  ctx.fillText("粒線體：細胞的發電廠", 120, 250);
-  ctx.fillStyle = "#3a332c";
-  ctx.font = "42px 'Microsoft JhengHei', 'PingFang TC', sans-serif";
-  const lines = [
-    "雙層膜：外膜包住胞器，內膜向內摺成嵴",
-    "功能：把養分轉換成細胞能使用的能量",
-    "自己的 DNA：可以自行複製，獨立於細胞核",
-  ];
-  lines.forEach((line, index) => ctx.fillText(line, 120, 420 + index * 110));
-  const image = await canvasToImage(canvas);
+  const image = await loadImage("assets/sample-slide.jpg");
   clearSlides();
-  addSlide(image, "範例投影片", ["粒線體：細胞的發電廠", ...lines].join("\n"));
+  addSlide(image, "範例投影片", SAMPLE_TEXT);
   renderSlides(true);
   setStatus("已放上範例投影片。接下來選風格，產生台詞。", "ok");
 }
