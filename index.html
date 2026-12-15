@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>投影片講解機</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="assets/app.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "pdfjs": "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs",
+      "piper-plus": "https://unpkg.com/piper-plus@0.9.1/src/index.js",
+      "@piper-plus/g2p": "https://cdn.jsdelivr.net/npm/@piper-plus/g2p@0.5.0/src/index.js",
+      "onnxruntime-web": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.min.mjs",
+      "mp4-muxer": "https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.mjs"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+          <rect x="3" y="6" width="16" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M22 9v12M26 7v16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+        <div>
+          <p class="eyebrow">瀏覽器裡完成</p>
+          <h1>投影片講解機</h1>
+        </div>
+      </div>
+      <div class="pills" aria-label="環境狀態">
+        <span id="pillEncode" class="pill">影片合成</span>
+        <span id="pillOllama" class="pill">Ollama</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <p id="statusLine" role="status">上傳 PDF 或圖片。沒有檔案的話，可以用範例投影片走一遍。這個網站不用在自己的電腦開伺服器。</p>
+
+    <nav class="steps" aria-label="步驟">
+      <button type="button" id="step-upload" data-goto="sec-upload">1 上傳</button>
+      <button type="button" id="step-style" data-goto="sec-style">2 風格</button>
+      <button type="button" id="step-script" data-goto="sec-script">3 台詞</button>
+      <button type="button" id="step-voice" data-goto="sec-voice">4 配音</button>
+      <button type="button" id="step-out" data-goto="sec-out">5 影片</button>
+    </nav>
+
+    <section class="card" id="sec-upload">
+      <div class="section-head">
+        <h2>上傳投影片</h2>
+        <p>PDF 每一頁會變成一張，圖片依檔名排序。畫面會完整保留，不裁切。</p>
+      </div>
+      <div id="dropzone" class="dropzone" tabindex="0">
+        <p>把 PDF 或圖片拖到這裡</p>
+        <label class="button primary">
+          選擇檔案
+          <input id="fileInput" type="file" accept=".pdf,image/*" multiple hidden />
+        </label>
+        <button type="button" id="sampleBtn" class="ghost">用範例投影片試試</button>
+      </div>
+      <p class="hint">一次最多 80 頁，單檔 150 MB。檔案只留在這個分頁，不會上傳到這個網站。</p>
+    </section>
+
+    <section class="card" id="sec-style">
+      <div class="section-head">
+        <h2>辨識與講解風格</h2>
+        <p>貼上你自己的 Gemini 金鑰，或連你電腦上的 Ollama。金鑰只留在這個瀏覽器。</p>
+      </div>
+      <div class="choice-row" role="radiogroup" aria-label="辨識引擎">
+        <label class="choice"><input type="radio" name="provider" value="gemini" checked /> Gemini API</label>
+        <label class="choice"><input type="radio" name="provider" value="ollama" /> 本機 Ollama</label>
+      </div>
+
+      <div id="geminiPanel" class="grid">
+        <label>Gemini API 金鑰
+          <span class="inline">
+            <input id="geminiKey" type="password" autocomplete="off" spellcheck="false" />
+            <button type="button" id="toggleKey" class="ghost">顯示</button>
+          </span>
+        </label>
+        <label>模型
+          <input id="geminiModel" list="geminiModels" value="gemini-2.5-flash" spellcheck="false" />
+          <datalist id="geminiModels">
+            <option value="gemini-2.5-flash"></option>
+            <option value="gemini-2.5-pro"></option>
+            <option value="gemini-2.0-flash"></option>
+          </datalist>
+        </label>
+        <p class="hint">圖片與提示會從你的瀏覽器直接送到 Google。金鑰不會經過這個網站。</p>
+      </div>
+
+      <div id="ollamaPanel" class="grid" hidden>
+        <label>Ollama 位址
+          <input id="ollamaUrl" type="url" value="http://127.0.0.1:11434" spellcheck="false" />
+        </label>
+        <label>模型
+          <input id="ollamaModel" list="ollamaModels" placeholder="例如 qwen2.5vl" spellcheck="false" />
+          <datalist id="ollamaModels"></datalist>
+        </label>
+        <p id="modelHint" class="hint">需要視覺模型才看得懂圖片，例如 qwen2.5vl、llava、llama3.2-vision、gemma3。純文字模型只能依 PDF 文字層寫稿。從這個網站連本機時，Ollama 要允許這個網址。</p>
+      </div>
+
+      <div class="row">
+        <button type="button" id="testProvider" class="ghost lockable">測試連線</button>
+        <button type="button" id="clearKey" class="ghost">清除已存的金鑰</button>
+      </div>
+
+      <div class="grid">
+        <label>講解風格
+          <select id="style">
+            <option value="science">科學專業詳細解說</option>
+            <option value="popular">科普解說</option>
+            <option value="kids">小朋友版解說</option>
+            <option value="interactive">互動式解說</option>
+            <option value="custom">自訂 prompt</option>
+          </select>
+        </label>
+        <label>台詞語言
+          <select id="language">
+            <option value="zh-Hant">繁體中文</option>
+            <option value="zh-Hans">簡體中文</option>
+            <option value="en">英文</option>
+            <option value="auto">跟著投影片的語言</option>
+          </select>
+        </label>
+        <label>每頁預設秒數
+          <input id="defaultSeconds" type="number" min="5" max="180" step="1" value="20" />
+        </label>
+      </div>
+      <label id="promptLabel" for="prompt">補充要求（可空白）</label>
+      <textarea id="prompt" rows="4" maxlength="4000" placeholder="例如：請用生物老師的口吻，先講結論，再解釋圖上的步驟。"></textarea>
+      <p id="promptHint" class="hint">會附加在所選風格後面。選「自訂 prompt」時，這段會取代四種預設風格；字數、語言和「只輸出台詞」仍會保留。</p>
+      <button type="button" id="applySeconds" class="ghost lockable">把這個秒數套用到每一頁</button>
+    </section>
+
+    <section class="card" id="sec-script">
+      <div class="section-head">
+        <h2>台詞</h2>
+        <p id="slideCount">尚未上傳</p>
+      </div>
+      <div id="slideTools" class="row" hidden>
+        <button type="button" id="generateAll" class="primary lockable">產生缺少的台詞</button>
+        <button type="button" id="rewriteAll" class="ghost lockable">全部重寫</button>
+        <button type="button" id="stopAll" class="ghost" hidden>停止</button>
+        <button type="button" id="deleteSession" class="danger" hidden>清除這次製作</button>
+      </div>
+      <p id="noSlides" class="empty">上傳之後，每一頁會出現在這裡。你可以改字，或只重寫某一頁。</p>
+      <div id="slideList"></div>
+    </section>
+
+    <section class="card" id="sec-voice">
+      <div class="section-head">
+        <h2>配音</h2>
+        <p>語音在你的瀏覽器裡合成，不經過這個網站。第一次使用內建聲音會下載模型，之後會留在瀏覽器。</p>
+      </div>
+      <div class="choice-row" role="radiogroup" aria-label="語音來源">
+        <label class="choice"><input type="radio" name="ttsEngine" value="builtin" checked /> 免費內建聲音</label>
+        <label class="choice"><input type="radio" name="ttsEngine" value="custom" /> 自己的聲音模型</label>
+      </div>
+
+      <div id="builtinPanel" class="grid">
+        <label>聲音
+          <select id="builtinVoice">
+            <option value="tsukuyomi">多語言女聲（中文、英文、日文）</option>
+            <option value="ayousanz/piper-plus-css10-ja-6lang">CSS10 女聲（中文、日文）</option>
+          </select>
+        </label>
+        <label>語速
+          <select id="rate">
+            <option value="1.15">稍慢</option>
+            <option value="1.08">微慢</option>
+            <option value="1" selected>標準</option>
+            <option value="0.9">微快</option>
+            <option value="0.82">稍快</option>
+          </select>
+        </label>
+        <p id="voiceCredit" class="hint credit">使用「多語言女聲」做成的聲音，請註明 Piper Plus:つくよみちゃん。</p>
+      </div>
+
+      <div id="customVoice" class="stack" hidden>
+        <label>Piper Plus 模型網址（.onnx）
+          <input id="modelUrl" placeholder="https://example.com/voice.onnx" spellcheck="false" />
+        </label>
+        <p class="hint">網址旁邊要能下載到同名的 .onnx.json。或改從這台電腦選檔，兩個檔都要選。</p>
+        <div class="grid">
+          <label>模型檔（.onnx）
+            <input id="modelFile" type="file" accept=".onnx,application/octet-stream" />
+          </label>
+          <label>設定檔（.onnx.json 或 config.json）
+            <input id="configFile" type="file" accept=".json,application/json" />
+          </label>
+        </div>
+        <p class="hint">或改接已經啟動、相容 OpenAI 的語音服務。該服務要允許這個網站跨來源存取。模型、檔案和服務位址請只填一種。</p>
+        <div class="grid">
+          <label>服務位址
+            <input id="ttsBase" placeholder="http://127.0.0.1:9880/v1" spellcheck="false" />
+          </label>
+          <label>模型名稱
+            <input id="ttsModel" placeholder="tts-1 或你的模型名" spellcheck="false" />
+          </label>
+          <label>voice 名稱
+            <input id="ttsVoice" placeholder="alloy 或 default" spellcheck="false" />
+          </label>
+          <label>API 金鑰（可空白）
+            <input id="ttsKey" type="password" autocomplete="off" spellcheck="false" />
+          </label>
+        </div>
+      </div>
+
+      <div class="row">
+        <button type="button" id="previewVoice" class="ghost lockable">試聽這組聲音</button>
+      </div>
+      <audio id="previewPlayer" controls hidden></audio>
+      <div class="row">
+        <button type="button" id="synthAll" class="primary lockable">確定台詞並配音</button>
+      </div>
+      <p class="hint">已配過、台詞和聲音都沒變的頁面會略過。改了字或換了聲音，會自動重配。</p>
+    </section>
+
+    <section class="card" id="sec-out">
+      <div class="section-head">
+        <h2>合成影片</h2>
+        <p>每一頁至少停留你設定的秒數。若配音比較長，影片會跟著延長，不會把話截斷。影片在這個瀏覽器裡合成。</p>
+      </div>
+      <label class="choice">
+        <input id="burnSub" type="checkbox" checked />
+        把台詞燒進畫面
+      </label>
+      <div class="row">
+        <button type="button" id="renderBtn" class="primary lockable">合成影片</button>
+      </div>
+      <p id="subtitleWarning" class="notice" hidden></p>
+      <div id="outputReady" hidden>
+        <p id="staleVideo" class="notice" hidden>這支影片是用修改前的台詞或聲音合成的，請再合成一次。</p>
+        <video id="player" controls playsinline></video>
+        <div class="row">
+          <a id="downloadVideo" class="button primary" href="#">下載影片</a>
+          <a id="downloadSrt" class="button ghost" href="#">下載字幕</a>
+          <a id="downloadScript" class="button ghost" href="#">下載台詞</a>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <p>辨識、配音和影片都在你的瀏覽器裡完成。使用 Gemini 時，圖片與提示會送到 Google。使用 Ollama 時，圖片只送到你填的位址。</p>
+    </footer>
+  </div>
+  <script type="module" src="assets/app.js"></script>
+</body>
+</html>
