@@ -1,4 +1,4 @@
-# 投影片講解機
+# AI 投影片講解與影片製造機
 
 網站：<https://hunglinchen2003.github.io/slide-lecture-studio/>
 
