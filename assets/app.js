@@ -1,3 +1,5 @@
+import { CURATED_VOICES, edgeBrowserBlocked, fetchEdgeVoices, synthesizeEdge } from "./edge.js";
+
 const SETTINGS_KEY = "slideLecture.settings.v1";
 const GEMINI_KEY = "slideLecture.geminiKey";
 const TTS_KEY = "slideLecture.ttsKey";
@@ -36,6 +38,7 @@ const state = {
   scriptUrl: "",
   videoFingerprint: "",
   subtitleWarning: "",
+  edgeVoices: CURATED_VOICES.map((voice) => ({ ...voice })),
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -214,13 +217,31 @@ function ttsEngine() {
   return document.querySelector("input[name=ttsEngine]:checked").value;
 }
 
+function selectedVoice() {
+  return $("#voiceOverride").value.trim() || $("#voice").value;
+}
+
 function voiceSignature() {
-  const rate = $("#rate").value;
-  if (ttsEngine() === "builtin") return `piper|${$("#builtinVoice").value}|${rate}`;
+  if (ttsEngine() === "edge") return `edge|${selectedVoice()}|${$("#rate").value}|${$("#pitch").value}`;
+  if (ttsEngine() === "offline") return `piper|${$("#offlineVoice").value}|${$("#offlineRate").value}`;
   const file = $("#modelFile").files[0];
-  if (file) return `file|${file.name}|${file.size}|${$("#configFile").files[0]?.name || ""}|${rate}`;
-  if ($("#modelUrl").value.trim()) return `url|${$("#modelUrl").value.trim()}|${rate}`;
+  if (file) return `file|${file.name}|${file.size}|${$("#configFile").files[0]?.name || ""}`;
+  if ($("#modelUrl").value.trim()) return `url|${$("#modelUrl").value.trim()}`;
   return `openai|${$("#ttsBase").value.trim()}|${$("#ttsModel").value.trim()}|${$("#ttsVoice").value.trim()}`;
+}
+
+function fillVoices(preferred) {
+  const locale = $("#voiceLocale").value || "zh-TW";
+  const select = $("#voice");
+  const wanted = preferred || select.value || "zh-TW-HsiaoChenNeural";
+  const voices = state.edgeVoices.filter((voice) => locale === "*" || voice.locale === locale);
+  select.replaceChildren(...voices.map((voice) => {
+    const option = document.createElement("option");
+    option.value = voice.name;
+    option.textContent = voice.label;
+    return option;
+  }));
+  if ([...select.options].some((option) => option.value === wanted)) select.value = wanted;
 }
 
 function currentFingerprint() {
@@ -604,7 +625,7 @@ function speechLanguage(text) {
 }
 
 function lengthScale() {
-  return Number($("#rate").value) || 1;
+  return Number($("#offlineRate").value) || 1;
 }
 
 async function synthesizeWithPiper(text) {
@@ -638,9 +659,8 @@ function rmsOf(samples) {
 }
 
 async function ensureVoice(onProgress) {
-  if (ttsEngine() === "builtin") {
-    const model = $("#builtinVoice").value;
-    return { kind: "piper", piper: await loadPiper(model, onProgress) };
+  if (ttsEngine() === "offline") {
+    return { kind: "piper", piper: await loadPiper($("#offlineVoice").value, onProgress) };
   }
   const file = $("#modelFile").files[0];
   const config = $("#configFile").files[0];
@@ -659,7 +679,26 @@ async function ensureVoice(onProgress) {
     return { kind: "piper", piper: await loadPiper(modelUrl, onProgress) };
   }
   if (base) return { kind: "openai", base };
-  throw new Error("請選擇內建聲音，或填上自己的模型網址、模型檔、語音服務位址。");
+  throw new Error("請填上自己的模型網址、模型檔，或語音服務位址。");
+}
+
+async function synthesizeSpeech(text) {
+  if (ttsEngine() !== "edge") return synthesizeWithPiper(text);
+  const voice = selectedVoice();
+  if (!voice) throw new Error("請選擇聲音，或輸入 Edge 語音名稱。");
+  const mp3 = await synthesizeEdge({
+    text,
+    voice,
+    rate: $("#rate").value || "+0%",
+    pitch: $("#pitch").value || "+0Hz",
+  });
+  if (mp3.byteLength < 200) throw new Error("Edge 語音回傳的內容不是音檔。");
+  const audio = await decodeAudio(mp3.buffer.slice(mp3.byteOffset, mp3.byteOffset + mp3.byteLength));
+  const samples = audio.getChannelData(0);
+  if (!samples.length || audio.duration < 0.2 || rmsOf(samples) < 0.002) {
+    throw new Error("這個聲音沒有讀出可聽到的語音。請換一個聲音。");
+  }
+  return { samples, sampleRate: audio.sampleRate, duration: audio.duration };
 }
 
 function speechEndpoint(base) {
@@ -706,7 +745,7 @@ async function decodeAudio(buffer) {
 }
 
 async function speakPreview() {
-  const spoken = await synthesizeWithPiper("粒線體是細胞的發電廠。");
+  const spoken = await synthesizeSpeech("粒線體是細胞的發電廠。");
   const blob = wavBlob(spoken.samples, spoken.sampleRate);
   const url = URL.createObjectURL(blob);
   const player = $("#previewPlayer");
@@ -1240,7 +1279,7 @@ async function speakOne(index) {
     return;
   }
   setStatus(`正在為第 ${index + 1} 頁配音…`);
-  const spoken = await synthesizeWithPiper(text);
+  const spoken = await synthesizeSpeech(text);
   slide.samples = spoken.samples;
   slide.sampleRate = spoken.sampleRate;
   slide.audioSeconds = spoken.duration;
@@ -1285,8 +1324,13 @@ function saveSettings() {
     seconds: $("#defaultSeconds").value,
     prompt: $("#prompt").value,
     ttsEngine: ttsEngine(),
-    builtinVoice: $("#builtinVoice").value,
+    voiceLocale: $("#voiceLocale").value,
+    voice: $("#voice").value,
+    voiceOverride: $("#voiceOverride").value,
     rate: $("#rate").value,
+    pitch: $("#pitch").value,
+    offlineVoice: $("#offlineVoice").value,
+    offlineRate: $("#offlineRate").value,
     modelUrl: $("#modelUrl").value,
     ttsBase: $("#ttsBase").value,
     ttsModel: $("#ttsModel").value,
@@ -1302,31 +1346,48 @@ function restoreSettings() {
   $("#geminiKey").value = localStorage.getItem(GEMINI_KEY) || "";
   $("#ttsKey").value = localStorage.getItem(TTS_KEY) || "";
   const raw = localStorage.getItem(SETTINGS_KEY);
-  if (!raw) return;
+  let preferredVoice = "zh-TW-HsiaoChenNeural";
+  if (!raw) {
+    fillVoices(preferredVoice);
+    return;
+  }
   try {
     const settings = JSON.parse(raw);
     if (!settings.geminiModel || settings.geminiModel === "gemini-2.5-flash") settings.geminiModel = "gemini-3.8-flash";
     if (settings.provider) document.querySelector(`input[name=provider][value="${settings.provider}"]`).checked = true;
-    if (settings.ttsEngine) document.querySelector(`input[name=ttsEngine][value="${settings.ttsEngine}"]`).checked = true;
-    for (const [id, key] of [["ollamaUrl", "ollamaUrl"], ["ollamaModel", "ollamaModel"], ["geminiModel", "geminiModel"], ["style", "style"], ["language", "language"], ["defaultSeconds", "seconds"], ["prompt", "prompt"], ["builtinVoice", "builtinVoice"], ["rate", "rate"], ["modelUrl", "modelUrl"], ["ttsBase", "ttsBase"], ["ttsModel", "ttsModel"], ["ttsVoice", "ttsVoice"]]) {
+    const engineName = settings.ttsEngine === "builtin" ? "edge" : settings.ttsEngine;
+    const engine = document.querySelector(`input[name=ttsEngine][value="${engineName}"]`);
+    if (engine) engine.checked = true;
+    preferredVoice = settings.voice || preferredVoice;
+    for (const [id, key] of [["ollamaUrl", "ollamaUrl"], ["ollamaModel", "ollamaModel"], ["geminiModel", "geminiModel"], ["style", "style"], ["language", "language"], ["defaultSeconds", "seconds"], ["prompt", "prompt"], ["voiceLocale", "voiceLocale"], ["voiceOverride", "voiceOverride"], ["rate", "rate"], ["pitch", "pitch"], ["offlineVoice", "offlineVoice"], ["offlineRate", "offlineRate"], ["modelUrl", "modelUrl"], ["ttsBase", "ttsBase"], ["ttsModel", "ttsModel"], ["ttsVoice", "ttsVoice"]]) {
       if (settings[key] != null && $(`#${id}`)) $(`#${id}`).value = settings[key];
     }
     if (typeof settings.burn === "boolean") $("#burnSub").checked = settings.burn;
   } catch {
     /* 略過壞掉的設定 */
   }
+  if (!/^[+-]\d+%$/.test($("#rate").value)) $("#rate").value = "+0%";
+  if (!/^[+-]\d+Hz$/.test($("#pitch").value)) $("#pitch").value = "+0Hz";
+  fillVoices(preferredVoice);
 }
 
 function syncPanels() {
   const useOllama = provider() === "ollama";
   $("#ollamaPanel").hidden = !useOllama;
   $("#geminiPanel").hidden = useOllama;
-  const custom = ttsEngine() === "custom";
-  $("#customVoice").hidden = !custom;
-  $("#builtinPanel").hidden = custom;
+  const engine = ttsEngine();
+  $("#customVoice").hidden = engine !== "custom";
+  $("#edgePanel").hidden = engine !== "edge";
+  $("#offlinePanel").hidden = engine !== "offline";
+  $("#refreshVoices").hidden = engine !== "edge";
+  const note = $("#edgeNote");
+  note.hidden = engine !== "edge";
+  note.textContent = edgeBrowserBlocked()
+    ? "這個瀏覽器不能使用 Edge 語音。請改用 Microsoft Edge，或改選離線聲音。"
+    : "聲音由微軟 Edge 語音提供，需要連上網路。";
+  $("#voiceCredit").hidden = engine !== "offline" || $("#offlineVoice").value !== "tsukuyomi";
   const customPrompt = $("#style").value === "custom";
   $("#promptLabel").textContent = customPrompt ? "自訂 prompt" : "補充要求（可空白）";
-  $("#voiceCredit").hidden = $("#builtinVoice").value !== "tsukuyomi" || custom;
 }
 
 async function refreshEncodePill() {
@@ -1358,14 +1419,23 @@ async function run(task) {
 }
 
 function bind() {
-  document.querySelectorAll("input[name=provider], input[name=ttsEngine], #style, #builtinVoice").forEach((el) => {
+  document.querySelectorAll("input[name=provider], input[name=ttsEngine], #style, #voiceLocale, #offlineVoice").forEach((el) => {
     el.addEventListener("change", () => {
+      if (el.id === "voiceLocale") fillVoices();
       syncPanels();
       saveSettings();
       if (el.name === "provider" && provider() === "ollama") detectLocalModels();
       if (el.name === "provider" && provider() === "gemini") setLamp("idle", "尚未測試");
     });
   });
+  $("#refreshVoices").addEventListener("click", () => run(async () => {
+    setStatus("正在讀取聲音清單…");
+    const voices = await fetchEdgeVoices();
+    state.edgeVoices = voices;
+    fillVoices();
+    saveSettings();
+    setStatus(`已讀到 ${voices.length} 個聲音。`, "ok");
+  }));
   $("#ollamaUrl").addEventListener("change", () => {
     if (provider() === "ollama") detectLocalModels();
   });

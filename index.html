@@ -160,22 +160,59 @@
     <section class="card" id="sec-voice">
       <div class="section-head">
         <h2>配音</h2>
-        <p>語音在你的瀏覽器裡合成，不經過這個網站。第一次使用內建聲音會下載模型，之後會留在瀏覽器。</p>
+        <p>預設使用微軟 Edge 免費語音。可以選語言、聲音、語速和音高，也可以接自己的聲音模型。</p>
       </div>
       <div class="choice-row" role="radiogroup" aria-label="語音來源">
-        <label class="choice"><input type="radio" name="ttsEngine" value="builtin" checked /> 免費內建聲音</label>
+        <label class="choice"><input type="radio" name="ttsEngine" value="edge" checked /> 免費 Edge 語音</label>
+        <label class="choice"><input type="radio" name="ttsEngine" value="offline" /> 離線聲音</label>
         <label class="choice"><input type="radio" name="ttsEngine" value="custom" /> 自己的聲音模型</label>
       </div>
+      <p id="edgeNote" class="hint">聲音由微軟 Edge 語音提供，需要連上網路。</p>
 
-      <div id="builtinPanel" class="grid">
+      <div id="edgePanel" class="grid">
+        <label>語言
+          <select id="voiceLocale">
+            <option value="zh-TW">台灣中文</option>
+            <option value="zh-HK">香港中文</option>
+            <option value="zh-CN">大陸中文</option>
+            <option value="en-US">英文（美國）</option>
+            <option value="ja-JP">日文</option>
+            <option value="*">全部</option>
+          </select>
+        </label>
         <label>聲音
-          <select id="builtinVoice">
+          <select id="voice"></select>
+        </label>
+        <label>或輸入 Edge 語音名稱
+          <input id="voiceOverride" placeholder="例如 zh-TW-HsiaoChenNeural" spellcheck="false" />
+        </label>
+        <label>語速
+          <select id="rate">
+            <option value="-15%">稍慢</option>
+            <option value="-8%">微慢</option>
+            <option value="+0%" selected>標準</option>
+            <option value="+8%">微快</option>
+            <option value="+15%">稍快</option>
+          </select>
+        </label>
+        <label>音高
+          <select id="pitch">
+            <option value="-8Hz">低一點</option>
+            <option value="+0Hz" selected>原音高</option>
+            <option value="+8Hz">高一點</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="offlinePanel" class="grid" hidden>
+        <label>聲音
+          <select id="offlineVoice">
             <option value="tsukuyomi">多語言女聲（中文、英文、日文）</option>
             <option value="ayousanz/piper-plus-css10-ja-6lang">CSS10 女聲（中文、日文）</option>
           </select>
         </label>
         <label>語速
-          <select id="rate">
+          <select id="offlineRate">
             <option value="1.15">稍慢</option>
             <option value="1.08">微慢</option>
             <option value="1" selected>標準</option>
@@ -218,6 +255,7 @@
 
       <div class="row">
         <button type="button" id="previewVoice" class="ghost lockable">試聽這組聲音</button>
+        <button type="button" id="refreshVoices" class="ghost lockable">重新整理聲音清單</button>
       </div>
       <audio id="previewPlayer" controls hidden></audio>
       <div class="row">
