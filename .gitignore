@@ -11,3 +11,6 @@ __pycache__/
 .DS_Store
 Thumbs.db
 data/
+voice-trainer/.venv/
+voice-trainer/.cache/
+voice-trainer/voices/

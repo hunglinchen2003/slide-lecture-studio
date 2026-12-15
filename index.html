@@ -253,10 +253,10 @@
             <input id="configFile" type="file" accept=".json,application/json" />
           </label>
         </div>
-        <p class="hint">或改接已經啟動、相容 OpenAI 的語音服務。該服務要允許這個網站跨來源存取。模型、檔案和服務位址請只填一種。</p>
+        <p class="hint">要用自己的聲音，請在這台電腦執行聲音訓練機（voice-trainer 裡的 start.bat）。訓練完成後，服務位址填 <span class="mono">http://127.0.0.1:8788/v1</span>，模型名稱填你的聲音名稱。該服務要允許這個網站跨來源存取。模型、檔案和服務位址請只填一種。</p>
         <div class="grid">
           <label>服務位址
-            <input id="ttsBase" placeholder="http://127.0.0.1:9880/v1" spellcheck="false" />
+            <input id="ttsBase" placeholder="http://127.0.0.1:8788/v1" spellcheck="false" />
           </label>
           <label>模型名稱
             <input id="ttsModel" placeholder="tts-1 或你的模型名" spellcheck="false" />

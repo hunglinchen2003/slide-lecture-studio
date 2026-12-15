@@ -306,6 +306,7 @@ video {
 
 footer { padding: 8px 0 40px; }
 .copyright { color: var(--accent); font-weight: 600; }
+.mono { font-family: Consolas, "Cascadia Mono", monospace; }
 .credit { color: var(--notice); }
 
 @media (max-width: 800px) {

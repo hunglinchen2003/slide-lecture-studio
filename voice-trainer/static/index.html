@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>聲音訓練機</title>
+  <link rel="stylesheet" href="assets/app.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <div>
+        <p class="eyebrow">臺北醫學大學</p>
+        <h1>聲音訓練機</h1>
+      </div>
+      <p id="engineLamp" class="lamp" data-state="idle" role="status">
+        <span class="lamp-dot" aria-hidden="true"></span>
+        <span id="engineLampText">正在確認引擎</span>
+      </p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <p id="statusLine" role="status">錄下或上傳自己的聲音，訓練成模型後，貼回投影片講解網站使用。</p>
+
+    <section class="card">
+      <h2>1. 建立聲音</h2>
+      <div class="row">
+        <label class="grow">聲音名稱
+          <input id="voiceName" maxlength="40" placeholder="例如 我的聲音" />
+        </label>
+        <button type="button" id="createVoice" class="primary">建立</button>
+      </div>
+      <label>選擇已建立的聲音
+        <select id="voiceSelect"></select>
+      </label>
+    </section>
+
+    <section class="card">
+      <h2>2. 加入你的聲音</h2>
+      <p class="hint">用平常講課的音量，一句一句錄。環境要安靜。合計至少 6 秒，建議 20 秒到 3 分鐘。每句都要填跟錄音相同的逐字稿。</p>
+      <label>這一句的逐字稿
+        <textarea id="transcript" rows="3" maxlength="400" placeholder="例如：粒線體是細胞的發電廠。它有雙層膜，也能自己複製。"></textarea>
+      </label>
+      <div class="row">
+        <button type="button" id="recordBtn" class="ghost">開始錄音</button>
+        <label class="button ghost">
+          上傳聲音檔
+          <input id="fileInput" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.webm" hidden />
+        </label>
+        <button type="button" id="addClip" class="primary" disabled>加入這一句</button>
+      </div>
+      <audio id="pendingPlayer" controls hidden></audio>
+      <p id="clipLamp" class="lamp" data-state="idle" role="status">
+        <span class="lamp-dot" aria-hidden="true"></span>
+        <span id="clipLampText">尚未加入錄音</span>
+      </p>
+      <ul id="clipList" class="clips"></ul>
+    </section>
+
+    <section class="card">
+      <h2>3. 訓練並接到講解網站</h2>
+      <div class="row">
+        <button type="button" id="trainBtn" class="primary">訓練這個聲音</button>
+        <button type="button" id="previewBtn" class="ghost">試聽</button>
+      </div>
+      <label>試聽文字
+        <input id="previewText" value="粒線體是細胞的發電廠。它有雙層膜，也能自己複製。" />
+      </label>
+      <audio id="previewPlayer" controls hidden></audio>
+      <div id="connectBox" class="connect" hidden>
+        <p>訓練完成。在講解網站選「自己的聲音模型」，填下面的位址。模型名稱填這個聲音的名稱；只有一個聲音時也可以填 tts-1。</p>
+        <p><strong>服務位址</strong> <code id="serviceUrl">http://127.0.0.1:8788/v1</code></p>
+        <p><strong>模型名稱</strong> <code id="modelName"></code></p>
+        <button type="button" id="copyUrl" class="ghost">複製服務位址</button>
+      </div>
+    </section>
+
+    <footer>
+      <p>錄音只存在這台電腦的 voice-trainer/voices，不會上傳到講解網站。基底語音模型於第一次試聽時下載，權重為 CC-BY-NC，請作個人、非商業使用。</p>
+      <p class="copyright">© TMU Hung-Lin Chen</p>
+    </footer>
+  </main>
+  <script src="assets/app.js"></script>
+</body>
+</html>
