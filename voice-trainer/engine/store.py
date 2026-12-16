@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import secrets
@@ -90,27 +91,55 @@ def delete_clip(voice_id: str, clip_id: str) -> dict:
     return public_voice(meta)
 
 
-def train(voice_id: str) -> dict:
+def train(voice_id: str, on_progress=None) -> dict:
+    def report(percent: int, message: str) -> None:
+        if on_progress:
+            on_progress(percent, message)
+
     folder = _folder(voice_id)
     meta = _require(folder)
+    report(8, "檢查錄音長度")
     if meta["duration"] < 6:
         raise ValueError("聲音還不夠。請再加入錄音，合計至少 6 秒，建議 20 秒以上。")
     clips = []
-    for clip in meta["clips"]:
+    total = max(1, len(meta["clips"]))
+    for index, clip in enumerate(meta["clips"], start=1):
         samples = read_wav(folder / "clips" / f"{clip['id']}.wav")
         clips.append((samples, clip["text"]))
+        report(10 + int(55 * index / total), f"整理第 {index} / {total} 句")
+    report(72, "做成聲音模型")
     reference, ref_text = build_reference(clips)
+    report(90, "儲存模型")
     write_wav(folder / "reference.wav", reference)
     meta["ref_text"] = ref_text
     meta["status"] = "ready"
     meta["updated"] = now_iso()
     meta["reference_seconds"] = round(reference.size / TARGET_RATE, 2)
     _write_meta(folder, meta)
+    report(100, "訓練結束")
     return public_voice(meta)
 
 
 def get_voice(voice_id: str) -> dict:
     return _require(_folder(voice_id))
+
+
+def export_model(voice_id: str) -> dict:
+    meta = get_voice(voice_id)
+    if meta.get("status") != "ready":
+        raise ValueError("請先訓練這個聲音，再下載模型。")
+    path, ref_text = reference_of(meta)
+    raw = path.read_bytes()
+    if len(raw) < 1000:
+        raise ValueError("聲音模型的錄音不完整，請再訓練一次。")
+    return {
+        "format": "slide-lecture-voice",
+        "version": 1,
+        "name": meta["name"],
+        "ref_text": ref_text,
+        "sample_rate": TARGET_RATE,
+        "reference_wav_base64": base64.b64encode(raw).decode("ascii"),
+    }
 
 
 def resolve(model: str, voice: str) -> dict:

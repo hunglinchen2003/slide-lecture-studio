@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import base64
+import json
 import os
+import threading
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / ".cache"
@@ -20,8 +24,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from engine.audio import prepare_clip, read_audio
-from engine.speech import engine_status, synthesize
-from engine.store import add_clip, create_voice, delete_clip, get_voice, list_voices, resolve, train
+from engine.speech import engine_status, synthesize, synthesize_reference
+from engine.store import add_clip, create_voice, delete_clip, export_model, get_voice, list_voices, resolve, train
 
 PORT = 8788
 STATIC = ROOT / "static"
@@ -58,6 +62,8 @@ class SpeechBody(BaseModel):
     input: str
     response_format: str = "wav"
     speed: float = 1.0
+    ref_text: str = ""
+    reference_wav_base64: str = ""
 
 
 def fail(status: int, message: str) -> HTTPException:
@@ -108,12 +114,87 @@ def remove_clip(voice_id: str, clip_id: str):
         raise fail(404, str(error)) from error
 
 
+_jobs: dict[str, dict] = {}
+_jobs_lock = threading.Lock()
+
+
+def _job(voice_id: str) -> dict | None:
+    with _jobs_lock:
+        job = _jobs.get(voice_id)
+        return dict(job) if job else None
+
+
+def _put_job(voice_id: str, **fields) -> dict:
+    with _jobs_lock:
+        job = _jobs.setdefault(voice_id, {})
+        job.update(fields)
+        return dict(job)
+
+
+def _run_train(voice_id: str) -> None:
+    def on_progress(percent: int, message: str) -> None:
+        _put_job(voice_id, state="training", title="訓練中", percent=percent, message=message)
+
+    try:
+        voice = train(voice_id, on_progress)
+    except ValueError as error:
+        _put_job(voice_id, state="error", title="訓練失敗", percent=0, message=str(error), voice=None)
+        return
+    except Exception as error:
+        _put_job(voice_id, state="error", title="訓練失敗", percent=0, message=f"訓練失敗：{error}", voice=None)
+        return
+    _put_job(voice_id, state="done", title="訓練結束", percent=100, message="訓練結束", voice=voice)
+
+
 @app.post("/api/voices/{voice_id}/train")
 def train_voice(voice_id: str):
     try:
-        return train(voice_id)
+        meta = get_voice(voice_id)
+    except ValueError as error:
+        raise fail(404, str(error)) from error
+    if meta.get("duration", 0) < 6:
+        raise fail(400, "聲音還不夠。請再加入錄音，合計至少 6 秒，建議 20 秒以上。")
+    current = _job(voice_id)
+    if current and current.get("state") == "training":
+        return current
+    job = _put_job(voice_id, state="training", title="訓練中", percent=0, message="準備錄音", voice=None)
+    threading.Thread(target=_run_train, args=(voice_id,), daemon=True).start()
+    return job
+
+
+@app.get("/api/voices/{voice_id}/train")
+def train_status(voice_id: str):
+    job = _job(voice_id)
+    if job:
+        return job
+    try:
+        meta = get_voice(voice_id)
+    except ValueError as error:
+        raise fail(404, str(error)) from error
+    if meta.get("status") == "ready":
+        return {"state": "done", "title": "訓練結束", "percent": 100, "message": "訓練結束", "voice": None}
+    return {"state": "idle", "title": "尚未訓練", "percent": 0, "message": "尚未訓練", "voice": None}
+
+
+@app.get("/api/voices/{voice_id}/model")
+def download_model(voice_id: str):
+    try:
+        pack = export_model(voice_id)
     except ValueError as error:
         raise fail(400, str(error)) from error
+    filename = _download_name(pack["name"])
+    return Response(
+        json.dumps(pack, ensure_ascii=False).encode("utf-8"),
+        media_type="application/json",
+        headers={
+            "Content-Disposition": f"attachment; filename=\"voice.slidevoice.json\"; filename*=UTF-8''{quote(filename)}",
+        },
+    )
+
+
+def _download_name(name: str) -> str:
+    cleaned = "".join(ch for ch in name if ch not in '\\/:*?"<>|').strip() or "voice"
+    return f"{cleaned}.slidevoice.json"
 
 
 @app.post("/api/voices/{voice_id}/preview")
@@ -142,8 +223,14 @@ def models():
 @app.post("/v1/audio/speech")
 def speech(body: SpeechBody):
     try:
-        meta = resolve(body.model, body.voice)
-        audio = synthesize(meta, body.input)
+        if body.reference_wav_base64:
+            if len(body.reference_wav_base64) > 4_000_000:
+                raise ValueError("聲音模型檔太大。")
+            raw = base64.b64decode(body.reference_wav_base64, validate=False)
+            audio = synthesize_reference(raw, body.ref_text, body.input)
+        else:
+            meta = resolve(body.model, body.voice)
+            audio = synthesize(meta, body.input)
     except ValueError as error:
         raise fail(400, str(error)) from error
     except RuntimeError as error:

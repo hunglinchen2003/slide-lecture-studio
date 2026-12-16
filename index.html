@@ -253,7 +253,14 @@
             <input id="configFile" type="file" accept=".json,application/json" />
           </label>
         </div>
-        <p class="hint">要用自己的聲音，請在這台電腦執行聲音訓練機（voice-trainer 裡的 start.bat）。訓練完成後，服務位址填 <span class="mono">http://127.0.0.1:8788/v1</span>，模型名稱填你的聲音名稱。該服務要允許這個網站跨來源存取。模型、檔案和服務位址請只填一種。</p>
+        <label>聲音訓練機下載的模型
+          <input id="voicePack" type="file" accept=".slidevoice.json,.json,application/json" />
+        </label>
+        <p id="voicePackLamp" class="lamp" data-state="idle" hidden>
+          <span class="lamp-dot" aria-hidden="true"></span>
+          <span id="voicePackLampText">尚未選擇模型</span>
+        </p>
+        <p class="hint">在聲音訓練機訓練結束後按「下載聲音模型」，再把 <span class="mono">.slidevoice.json</span> 選進來。這個網站會把模型送到你電腦上的聲音訓練機來念，所以 <span class="mono">start.bat</span> 要開著。Piper 模型檔、網址和服務位址請只填一種；聲音模型可以單獨使用。</p>
         <div class="grid">
           <label>服務位址
             <input id="ttsBase" placeholder="http://127.0.0.1:8788/v1" spellcheck="false" />

@@ -225,6 +225,8 @@ function selectedVoice() {
 function voiceSignature() {
   if (ttsEngine() === "edge") return `edge|${selectedVoice()}|${$("#rate").value}|${$("#pitch").value}`;
   if (ttsEngine() === "offline") return `piper|${$("#offlineVoice").value}|${$("#offlineRate").value}`;
+  const pack = $("#voicePack").files[0];
+  if (pack) return `pack|${pack.name}|${pack.size}|${pack.lastModified}|${$("#ttsBase").value.trim()}`;
   const file = $("#modelFile").files[0];
   if (file) return `file|${file.name}|${file.size}|${$("#configFile").files[0]?.name || ""}`;
   if ($("#modelUrl").value.trim()) return `url|${$("#modelUrl").value.trim()}`;
@@ -353,6 +355,32 @@ function setImportLamp(stateName, text) {
   const lamp = $("#importLamp");
   lamp.dataset.state = stateName;
   $("#importLampText").textContent = text;
+}
+
+function setVoicePackLamp(stateName, text) {
+  const lamp = $("#voicePackLamp");
+  lamp.hidden = false;
+  lamp.dataset.state = stateName;
+  $("#voicePackLampText").textContent = text;
+}
+
+const voicePackCache = { key: "", pack: null };
+
+async function readVoicePack(file) {
+  const key = `${file.name}|${file.size}|${file.lastModified}`;
+  if (voicePackCache.key === key && voicePackCache.pack) return voicePackCache.pack;
+  let pack;
+  try {
+    pack = JSON.parse(await file.text());
+  } catch {
+    throw new Error("這個檔案不是聲音訓練機下載的模型。");
+  }
+  if (pack?.format !== "slide-lecture-voice" || !pack.reference_wav_base64 || !pack.ref_text) {
+    throw new Error("這個檔案不是聲音訓練機下載的模型。請下載 .slidevoice.json。");
+  }
+  voicePackCache.key = key;
+  voicePackCache.pack = pack;
+  return pack;
 }
 
 function markSample(id) {
@@ -650,7 +678,7 @@ async function synthesizeWithPiper(text) {
     const percent = Math.round((info.progress || 0) * 100);
     setStatus(info.message ? `${info.message} ${percent}%` : `正在準備聲音 ${percent}%`);
   });
-  if (engine.kind === "openai") return synthesizeOpenAI(text, engine);
+  if (engine.kind === "openai" || engine.kind === "pack") return synthesizeOpenAI(text, engine);
   const result = await engine.piper.synthesize(text, {
     language: speechLanguage(text),
     lengthScale: lengthScale(),
@@ -683,6 +711,12 @@ async function ensureVoice(onProgress) {
   const config = $("#configFile").files[0];
   const modelUrl = $("#modelUrl").value.trim();
   const base = $("#ttsBase").value.trim();
+  const packFile = $("#voicePack").files[0];
+  if (packFile && (file || modelUrl)) throw new Error("聲音模型請不要和 Piper 模型一起填。");
+  if (packFile) {
+    const pack = await readVoicePack(packFile);
+    return { kind: "pack", pack, base: base || "http://127.0.0.1:8788/v1" };
+  }
   const picked = [Boolean(file), Boolean(modelUrl), Boolean(base)].filter(Boolean).length;
   if (picked > 1) throw new Error("模型檔、模型網址和語音服務請只填一種。");
   if (file) {
@@ -736,13 +770,18 @@ async function synthesizeOpenAI(text, engine) {
       method: "POST",
       headers,
       body: JSON.stringify({
-        model: $("#ttsModel").value.trim() || "tts-1",
-        voice: $("#ttsVoice").value.trim() || "alloy",
+        model: engine.pack?.name || $("#ttsModel").value.trim() || "tts-1",
+        voice: engine.pack?.name || $("#ttsVoice").value.trim() || "alloy",
         input: text,
-        response_format: "mp3",
+        response_format: engine.pack ? "wav" : "mp3",
+        ...(engine.pack ? {
+          ref_text: engine.pack.ref_text,
+          reference_wav_base64: engine.pack.reference_wav_base64,
+        } : {}),
       }),
     });
   } catch {
+    if (engine.pack) throw new Error("連不到聲音訓練機。請在這台電腦執行 voice-trainer 的 start.bat，再開啟 http://127.0.0.1:8788。");
     throw new Error("連不到語音服務。請確認位址已允許這個網站跨來源存取，而且服務已經啟動。");
   }
   if (!response.ok) throw new Error(`語音服務回應錯誤（${response.status}）：${(await response.text()).slice(0, 400)}`);
@@ -1564,6 +1603,15 @@ function bind() {
     renderSlides(true);
     setStatus("已清除這次製作。", "ok");
   });
+  $("#voicePack").addEventListener("change", () => run(async () => {
+    const file = $("#voicePack").files[0];
+    if (!file) {
+      $("#voicePackLamp").hidden = true;
+      return;
+    }
+    const pack = await readVoicePack(file);
+    setVoicePackLamp("ok", `已選擇 ${pack.name}`);
+  }));
   $("#previewVoice").addEventListener("click", () => run(async () => {
     await speakPreview();
     setStatus("試聽已開始播放。", "ok");

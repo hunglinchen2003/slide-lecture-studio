@@ -74,7 +74,29 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .lamp[data-state="bad"] { color: var(--danger); }
 .lamp[data-state="bad"] .lamp-dot { background: var(--danger); box-shadow: 0 0 10px var(--danger); }
 .lamp[data-state="busy"] { color: var(--notice); }
-.lamp[data-state="busy"] .lamp-dot { background: var(--notice); box-shadow: 0 0 10px var(--notice); }
+.lamp[data-state="busy"] .lamp-dot {
+  background: var(--notice);
+  box-shadow: 0 0 10px var(--notice);
+  animation: pulse 1s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% { opacity: 0.35; }
+}
+.progress {
+  height: 12px;
+  margin: 8px 0;
+  background: #efecec;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.progress > div {
+  height: 100%;
+  width: 0;
+  background: var(--notice);
+  transition: width 0.35s ease;
+}
+.progress[data-state="ok"] > div { background: var(--ok); }
+.progress[data-state="bad"] > div { background: var(--danger); }
 #statusLine {
   margin: 16px 0 0;
   padding: 12px 14px;

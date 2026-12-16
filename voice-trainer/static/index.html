@@ -64,15 +64,26 @@
         <button type="button" id="trainBtn" class="primary">訓練這個聲音</button>
         <button type="button" id="previewBtn" class="ghost">試聽</button>
       </div>
+      <p id="trainLamp" class="lamp" data-state="idle" role="status">
+        <span class="lamp-dot" aria-hidden="true"></span>
+        <span id="trainLampText">尚未訓練</span>
+      </p>
+      <div id="trainProgress" class="progress" data-state="idle" hidden>
+        <div id="trainProgressBar"></div>
+      </div>
+      <p id="trainDetail" class="hint"></p>
       <label>試聽文字
         <input id="previewText" value="粒線體是細胞的發電廠。它有雙層膜，也能自己複製。" />
       </label>
       <audio id="previewPlayer" controls hidden></audio>
       <div id="connectBox" class="connect" hidden>
-        <p>訓練完成。在講解網站選「自己的聲音模型」，填下面的位址。模型名稱填這個聲音的名稱；只有一個聲音時也可以填 tts-1。</p>
-        <p><strong>服務位址</strong> <code id="serviceUrl">http://127.0.0.1:8788/v1</code></p>
+        <p>訓練結束。下載聲音模型，到講解網站選「自己的聲音模型」後上傳這個檔。這台聲音訓練機要保持開啟，網站才念得出你的聲音。</p>
         <p><strong>模型名稱</strong> <code id="modelName"></code></p>
-        <button type="button" id="copyUrl" class="ghost">複製服務位址</button>
+        <div class="row">
+          <button type="button" id="downloadModel" class="primary">下載聲音模型</button>
+          <button type="button" id="copyUrl" class="ghost">複製服務位址</button>
+        </div>
+        <p class="hint">服務位址 <code id="serviceUrl">http://127.0.0.1:8788/v1</code>。不上傳模型檔時，也可以改填這個位址和模型名稱。</p>
       </div>
     </section>
 

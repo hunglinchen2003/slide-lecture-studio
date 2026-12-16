@@ -6,6 +6,7 @@ const state = {
   pending: null,
   recorder: null,
   chunks: [],
+  training: false,
 };
 
 function setStatus(message, kind = "") {
@@ -55,6 +56,10 @@ function renderVoices() {
   const ready = voice?.status === "ready";
   $("#connectBox").hidden = !ready;
   $("#modelName").textContent = voice?.name || "";
+  if (!state.training) {
+    if (ready) showTrain("ok", "訓練結束", 100, `${voice.name} 可以下載，並上傳到講解網站。`);
+    else showTrain("idle", "尚未訓練", 0, voice ? `已收集 ${voice.duration} 秒，滿 6 秒後可以訓練。` : "");
+  }
   const lampText = !voice
     ? "尚未加入錄音"
     : ready
@@ -198,18 +203,67 @@ function replaceVoice(voice) {
   renderVoices();
 }
 
+function showTrain(lampState, title, percent, detail) {
+  const bounded = Math.max(0, Math.min(100, Number(percent) || 0));
+  $("#trainLamp").dataset.state = lampState;
+  $("#trainLampText").textContent = lampState === "busy" ? `${title} ${bounded}%` : title;
+  const bar = $("#trainProgress");
+  bar.hidden = lampState === "idle";
+  bar.dataset.state = lampState;
+  $("#trainProgressBar").style.width = `${bounded}%`;
+  $("#trainDetail").textContent = detail || "";
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function trainVoice() {
   const voice = selectedVoice();
   if (!voice) throw new Error("請先建立一個聲音。");
-  setLamp("#clipLamp", "busy", "正在訓練");
+  state.training = true;
+  $("#trainBtn").disabled = true;
+  showTrain("busy", "訓練中", 0, "準備錄音");
   try {
-    const updated = await api(`/api/voices/${voice.id}/train`, { method: "POST" });
+    await api(`/api/voices/${voice.id}/train`, { method: "POST" });
+    const updated = await waitForTrain(voice.id);
     replaceVoice(updated);
-    setStatus(`「${updated.name}」訓練完成。把服務位址貼到講解網站即可使用。`, "ok");
+    showTrain("ok", "訓練結束", 100, `「${updated.name}」訓練結束，可以下載聲音模型。`);
+    setStatus(`「${updated.name}」訓練結束。請下載聲音模型，再上傳到講解網站。`, "ok");
   } catch (error) {
-    renderVoices();
+    showTrain("bad", "訓練失敗", 0, error.message);
     throw error;
+  } finally {
+    state.training = false;
+    $("#trainBtn").disabled = false;
   }
+}
+
+async function waitForTrain(voiceId) {
+  for (let attempt = 0; attempt < 240; attempt += 1) {
+    const job = await api(`/api/voices/${voiceId}/train`);
+    if (job.state === "done" && job.voice) return job.voice;
+    if (job.state === "error") throw new Error(job.message || "訓練失敗。");
+    showTrain("busy", "訓練中", job.percent || 0, job.message || "訓練中");
+    await sleep(250);
+  }
+  throw new Error("訓練逾時。請再按一次訓練。");
+}
+
+async function downloadModel() {
+  const voice = selectedVoice();
+  if (!voice || voice.status !== "ready") throw new Error("請先訓練這個聲音。");
+  const response = await fetch(`/api/voices/${voice.id}/model`);
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.detail || "下載失敗。");
+  }
+  const blob = await response.blob();
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `${voice.name}.slidevoice.json`;
+  link.click();
+  setStatus(`已下載「${voice.name}.slidevoice.json」。到講解網站上傳這個檔。`, "ok");
 }
 
 async function previewVoice() {
@@ -271,6 +325,7 @@ function bind() {
   }));
   $("#addClip").addEventListener("click", () => run(addCurrentClip));
   $("#trainBtn").addEventListener("click", () => run(trainVoice));
+  $("#downloadModel").addEventListener("click", () => run(downloadModel));
   $("#previewBtn").addEventListener("click", () => run(previewVoice));
   $("#copyUrl").addEventListener("click", () => run(async () => {
     await navigator.clipboard.writeText($("#serviceUrl").textContent);

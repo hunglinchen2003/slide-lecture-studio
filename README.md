@@ -53,7 +53,7 @@ OLLAMA_ORIGINS=https://hunglinchen2003.github.io
 這組語音要連上網路，而且微軟目前只接受 Microsoft Edge。其他瀏覽器會被拒絕，可以改選離線聲音。離線聲音有多語言女聲與 CSS10 女聲，第一次會下載模型。使用多語言女聲做成的影片，請註明 `Piper Plus:つくよみちゃん`。
 
 - **自己的 Piper Plus 模型**：貼上 `.onnx` 網址（旁邊要能下載同名的 `.onnx.json`），或同時選模型檔與設定檔。
-- **自己的聲音**：在這台電腦執行 `voice-trainer/start.bat`，錄下或上傳自己的聲音並訓練。完成後，講解網站的服務位址填 `http://127.0.0.1:8788/v1`，模型名稱填你的聲音名稱。
+- **自己的聲音**：在這台電腦執行 `voice-trainer/start.bat`，錄下或上傳自己的聲音並訓練。訓練結束後下載 `.slidevoice.json`，到這個網站選「自己的聲音模型」上傳。聲音訓練機要保持開啟，網站才念得出這個模型。不上傳檔案時，也可以把服務位址填 `http://127.0.0.1:8788/v1`，模型名稱填你的聲音名稱。
 - **OpenAI 相容服務**：GPT-SoVITS、CosyVoice 等若有提供 `/v1/audio/speech`，把位址貼上。該服務必須允許 `https://hunglinchen2003.github.io` 跨來源存取。模型檔、網址和服務位址請只填一種。
 
 ## 隱私
