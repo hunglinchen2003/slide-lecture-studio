@@ -6,6 +6,7 @@ import base64
 import json
 import re
 import secrets
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -72,6 +73,13 @@ def add_clip(voice_id: str, samples: np.ndarray, text: str) -> dict:
     meta["updated"] = now_iso()
     _write_meta(folder, meta)
     return public_voice(meta)
+
+
+def delete_voice(voice_id: str) -> None:
+    folder = _folder(voice_id)
+    if not (folder / "voice.json").exists():
+        raise ValueError("找不到這個聲音。")
+    shutil.rmtree(folder)
 
 
 def delete_clip(voice_id: str, clip_id: str) -> dict:

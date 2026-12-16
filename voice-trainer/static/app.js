@@ -1,5 +1,18 @@
 const $ = (sel) => document.querySelector(sel);
 
+const EXAMPLES = [
+  "粒線體是細胞的發電廠。它有雙層膜，也能自己複製。",
+  "今天這張投影片的重點，在左上角的標題。",
+  "兩組數據有明顯差異，請先看中間那一欄。",
+  "樣本數是一百二十七，請把這個數字記下來。",
+  "如果前提改變，後面的結論也要跟著改。",
+  "下一步我們用圖來說明，為什麼會出現這個結果。",
+  "這不是唯一的解釋，還需要更多證據。",
+  "右下角的曲線先上升，接著慢慢下降。",
+  "總結來說，這個方法可行，但仍然有限制。",
+  "謝謝大家。若有問題，我們現在可以一起討論。",
+];
+
 const state = {
   voices: [],
   current: "",
@@ -52,7 +65,9 @@ function renderVoices() {
     select.value = state.current;
   }
   renderClips();
+  renderExamples();
   const voice = selectedVoice();
+  $("#deleteVoice").disabled = !voice || state.training;
   const ready = voice?.status === "ready";
   $("#connectBox").hidden = !ready;
   $("#modelName").textContent = voice?.name || "";
@@ -66,6 +81,30 @@ function renderVoices() {
       ? `已訓練 ${voice.name}，共 ${voice.duration} 秒`
       : `已收集 ${voice.duration} 秒`;
   setLamp("#clipLamp", ready ? "ok" : voice ? "busy" : "idle", lampText);
+}
+
+function renderExamples() {
+  const list = $("#examples");
+  const recorded = new Set((selectedVoice()?.clips || []).map((clip) => clip.text));
+  list.replaceChildren();
+  EXAMPLES.forEach((sentence, index) => {
+    const used = recorded.has(sentence);
+    const item = document.createElement("li");
+    if (used) item.classList.add("is-recorded");
+    const mark = document.createElement("span");
+    mark.className = "mark";
+    mark.textContent = used ? "已錄" : String(index + 1);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = used ? "example is-recorded" : "example";
+    button.textContent = sentence;
+    button.addEventListener("click", () => {
+      $("#transcript").value = sentence;
+      setStatus(`已填入第 ${index + 1} 句。請照著這句錄音。`, "ok");
+    });
+    item.append(mark, button);
+    list.append(item);
+  });
 }
 
 function renderClips() {
@@ -186,6 +225,19 @@ async function addCurrentClip() {
   $("#pendingPlayer").hidden = true;
   $("#transcript").value = "";
   setStatus("這一句已加入。可以繼續錄下一句，或開始訓練。", "ok");
+}
+
+async function deleteVoice() {
+  const voice = selectedVoice();
+  if (!voice) throw new Error("沒有可刪除的聲音。");
+  if (state.training) throw new Error("這個聲音正在訓練，請等訓練結束再刪除。");
+  const agreed = window.confirm(`要刪除「${voice.name}」和全部錄音嗎？刪除後不能還原。`);
+  if (!agreed) return;
+  await api(`/api/voices/${voice.id}`, { method: "DELETE" });
+  state.voices = state.voices.filter((item) => item.id !== voice.id);
+  state.current = state.voices[0]?.id || "";
+  renderVoices();
+  setStatus(`已刪除「${voice.name}」。`, "ok");
 }
 
 async function removeClip(clipId) {
@@ -309,6 +361,7 @@ function bind() {
     state.current = $("#voiceSelect").value;
     renderVoices();
   });
+  $("#deleteVoice").addEventListener("click", () => run(deleteVoice));
   $("#recordBtn").addEventListener("click", () => run(async () => {
     if (state.recorder && state.recorder.state === "recording") {
       state.recorder.stop();

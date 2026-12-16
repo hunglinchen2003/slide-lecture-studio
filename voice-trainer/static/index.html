@@ -31,14 +31,18 @@
         </label>
         <button type="button" id="createVoice" class="primary">建立</button>
       </div>
-      <label>選擇已建立的聲音
-        <select id="voiceSelect"></select>
-      </label>
+      <div class="row">
+        <label class="grow">選擇已建立的聲音
+          <select id="voiceSelect"></select>
+        </label>
+        <button type="button" id="deleteVoice" class="danger" disabled>刪除這個聲音</button>
+      </div>
     </section>
 
     <section class="card">
       <h2>2. 加入你的聲音</h2>
-      <p class="hint">用平常講課的音量，一句一句錄。環境要安靜。合計至少 6 秒，建議 20 秒到 3 分鐘。每句都要填跟錄音相同的逐字稿。</p>
+      <p class="hint">用平常講課的音量，一句一句錄。環境要安靜。合計至少 6 秒，建議 20 秒到 3 分鐘。點下面的句子會填進逐字稿，請照著念。</p>
+      <ol id="examples" class="examples"></ol>
       <label>這一句的逐字稿
         <textarea id="transcript" rows="3" maxlength="400" placeholder="例如：粒線體是細胞的發電廠。它有雙層膜，也能自己複製。"></textarea>
       </label>

@@ -4,7 +4,9 @@
 
 上傳 PDF 投影片或圖片，用 Gemini 或你電腦上的 Ollama 看懂每一頁、寫成可朗讀的台詞，再在瀏覽器裡配音並合成可下載的 MP4。
 
-開啟上面的網址就能用。不用安裝 Python，也不用在自己的電腦開伺服器。檔案、金鑰和成品都留在你的瀏覽器裡，不會送到這個網站。
+開啟上面的網址就能用。講解網站不用安裝 Python，也不用在自己的電腦開伺服器。檔案、金鑰和成品都留在你的瀏覽器裡，不會送到這個網站。
+
+要用自己的聲音配音時，才需要在那台電腦安裝下面的聲音訓練機。講解網站本身仍然用上面的網址。
 
 ## 你可以做的事
 
@@ -53,7 +55,41 @@ OLLAMA_ORIGINS=https://hunglinchen2003.github.io
 這組語音要連上網路，而且微軟目前只接受 Microsoft Edge。其他瀏覽器會被拒絕，可以改選離線聲音。離線聲音有多語言女聲與 CSS10 女聲，第一次會下載模型。使用多語言女聲做成的影片，請註明 `Piper Plus:つくよみちゃん`。
 
 - **自己的 Piper Plus 模型**：貼上 `.onnx` 網址（旁邊要能下載同名的 `.onnx.json`），或同時選模型檔與設定檔。
-- **自己的聲音**：在這台電腦執行 `voice-trainer/start.bat`，錄下或上傳自己的聲音並訓練。訓練結束後下載 `.slidevoice.json`，到這個網站選「自己的聲音模型」上傳。聲音訓練機要保持開啟，網站才念得出這個模型。不上傳檔案時，也可以把服務位址填 `http://127.0.0.1:8788/v1`，模型名稱填你的聲音名稱。
+- **自己的聲音**：先依下一節在這台電腦安裝聲音訓練機。訓練結束後下載 `.slidevoice.json`，到這個網站選「自己的聲音模型」上傳。聲音訓練機要保持開啟，網站才念得出這個模型。不上傳檔案時，也可以把服務位址填 `http://127.0.0.1:8788/v1`，模型名稱填你的聲音名稱。
+
+## 在另一台電腦安裝聲音訓練機
+
+講解網站開 [這個網址](https://hunglinchen2003.github.io/slide-lecture-studio/) 即可，不用複製到別的電腦。聲音訓練機要裝在準備錄音、而且配音當下會開著的那台 Windows 電腦。
+
+準備：
+
+1. 安裝 [Git for Windows](https://git-scm.com/download/win)。
+2. 安裝 [Python 3.12](https://www.python.org/downloads/windows/)。安裝時勾選 **Add python.exe to PATH**。
+3. 有 NVIDIA 顯卡時，先安裝最新顯示卡驅動。沒有 NVIDIA 顯卡也可以裝，配音會改走 CPU，速度較慢。
+4. 磁碟預留至少 10 GB。語音引擎和基底模型會下載到 `voice-trainer\.cache`，不會寫進這個 Git 倉庫。
+
+安裝：
+
+```text
+git clone https://github.com/hunglinchen2003/slide-lecture-studio.git
+cd slide-lecture-studio\voice-trainer
+```
+
+1. 雙擊 `start.bat`。它會建立虛擬環境、安裝網頁套件，並打開 http://127.0.0.1:8788。
+2. 關掉那個視窗，雙擊 `install-voice.bat`。這一步只做一次，會下載 PyTorch 與 F5-TTS，可能要十幾分鐘。
+3. 再雙擊 `start.bat`。這個黑色視窗要保持開著，關掉就沒有配音。
+
+錄音與接到講解網站：
+
+1. 在 http://127.0.0.1:8788 建立聲音。可以點十句範例，照著念並填上相同逐字稿。合計至少 6 秒，建議 20 秒到 3 分鐘。
+2. 按「訓練這個聲音」。燈號會顯示訓練中，完成後變成訓練結束。
+3. 按「下載聲音模型」，得到 `.slidevoice.json`。
+4. 打開 https://hunglinchen2003.github.io/slide-lecture-studio/ ，語音來源選「自己的聲音模型」，選剛剛下載的檔。
+5. Chrome 或 Edge 若詢問是否允許本機網路，請允許。聲音訓練機的視窗仍要開著。
+
+錄音只在 `voice-trainer\voices`，不會跟著 `git push` 走。換電腦時可複製這個資料夾，或帶著下載的 `.slidevoice.json`。不要複製 `.venv`。已建立的聲音可在清單旁按「刪除這個聲音」。
+
+基底語音權重是 CC-BY-NC，請作個人、非商業使用。
 - **OpenAI 相容服務**：GPT-SoVITS、CosyVoice 等若有提供 `/v1/audio/speech`，把位址貼上。該服務必須允許 `https://hunglinchen2003.github.io` 跨來源存取。模型檔、網址和服務位址請只填一種。
 
 ## 隱私

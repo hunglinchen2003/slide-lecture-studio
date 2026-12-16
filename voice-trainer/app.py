@@ -25,7 +25,7 @@ from pydantic import BaseModel
 
 from engine.audio import prepare_clip, read_audio
 from engine.speech import engine_status, synthesize, synthesize_reference
-from engine.store import add_clip, create_voice, delete_clip, export_model, get_voice, list_voices, resolve, train
+from engine.store import add_clip, create_voice, delete_clip, delete_voice, export_model, get_voice, list_voices, resolve, train
 
 PORT = 8788
 STATIC = ROOT / "static"
@@ -86,6 +86,20 @@ def new_voice(body: VoiceName):
         return create_voice(body.name)
     except ValueError as error:
         raise fail(400, str(error)) from error
+
+
+@app.delete("/api/voices/{voice_id}")
+def remove_voice(voice_id: str):
+    current = _job(voice_id)
+    if current and current.get("state") == "training":
+        raise fail(409, "這個聲音正在訓練，請等訓練結束再刪除。")
+    try:
+        delete_voice(voice_id)
+    except ValueError as error:
+        raise fail(404, str(error)) from error
+    with _jobs_lock:
+        _jobs.pop(voice_id, None)
+    return {"ok": True}
 
 
 @app.post("/api/voices/{voice_id}/clips")

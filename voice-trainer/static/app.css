@@ -114,7 +114,27 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   padding: 8px 0;
   border-top: 1px solid var(--line);
 }
-.clips button { color: var(--danger); }
+.clips button, button.danger { color: var(--danger); }
+button.danger { border-color: var(--danger); }
+.examples { list-style: none; padding: 0; margin: 8px 0 14px; display: grid; gap: 8px; }
+.examples li { display: flex; gap: 8px; align-items: stretch; }
+.examples .mark {
+  width: 2.4rem;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.examples button {
+  flex: 1;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 12px;
+  background: #fdfdfe;
+}
+.examples button.is-recorded { border-color: var(--ok); color: var(--ok); }
+.examples li.is-recorded .mark { color: var(--ok); }
 .connect {
   margin-top: 12px;
   padding: 12px;
